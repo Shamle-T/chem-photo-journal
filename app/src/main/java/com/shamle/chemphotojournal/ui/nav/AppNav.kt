@@ -40,6 +40,7 @@ import androidx.navigation.navArgument
 import com.shamle.chemphotojournal.data.repo.ProjectRepository
 import com.shamle.chemphotojournal.ui.capture.ActiveSessionScreen
 import com.shamle.chemphotojournal.ui.capture.CaptureSetupScreen
+import com.shamle.chemphotojournal.ui.compare.CompareScreen
 import com.shamle.chemphotojournal.ui.compounds.CompoundsScreen
 import com.shamle.chemphotojournal.ui.home.HomeScreen
 import com.shamle.chemphotojournal.ui.onboarding.OnboardingScreen
@@ -67,11 +68,13 @@ object Routes {
     const val SETUP = "setup?compoundId={compoundId}&fromSession={fromSession}"
     const val SESSION = "session/{sessionId}"
     const val PHOTO = "photo/{photoId}"
+    const val COMPARE = "compare/{ids}"
 
     fun setup(compoundId: Long? = null, fromSession: Long? = null) =
         "setup?compoundId=${compoundId ?: -1}&fromSession=${fromSession ?: -1}"
     fun session(id: Long) = "session/$id"
     fun photo(id: Long) = "photo/$id"
+    fun compare(ids: List<Long>) = "compare/" + ids.joinToString(",")
     fun field(id: Long) = "settings/field/$id"
 }
 
@@ -153,7 +156,12 @@ private fun AppNavHost(startRoute: String) {
                 CompoundsScreen(contentPadding = padding, onCapture = { nav.navigate(Routes.setup(compoundId = it)) })
             }
             composable(Routes.SEARCH) {
-                SearchScreen(contentPadding = padding, onOpenPhoto = { nav.navigate(Routes.photo(it)) })
+                SearchScreen(
+                    contentPadding = padding,
+                    onOpenPhoto = { nav.navigate(Routes.photo(it)) },
+                    onCompare = { nav.navigate(Routes.compare(it)) },
+                    onUpload = { /* TODO(integration): nav.navigate("upload/" + it.joinToString(",")) once M5 lands */ },
+                )
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
@@ -195,6 +203,9 @@ private fun AppNavHost(startRoute: String) {
             }
             composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.LongType })) {
                 PhotoDetailScreen(onBack = { nav.popBackStack() })
+            }
+            composable(Routes.COMPARE, arguments = listOf(navArgument("ids") { type = NavType.StringType })) {
+                CompareScreen(onBack = { nav.popBackStack() })
             }
         }
     }

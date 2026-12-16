@@ -55,7 +55,26 @@ confirmed code produce a visible warning instead of an invented code. Every sess
 `SearchRepository` flattens each photo into a `SearchDocument` (compound name/code, generated code,
 batch, option labels + codes + "label unit", note, filename, date) and `SearchEngine` matches all terms
 (AND), applies structured filters (compound, options, date range) and ranks whole-word hits first.
-In-memory is fast enough for thousands of photos; Milestone 4 moves the text index to Room FTS4.
+In-memory is fast enough for thousands of photos (see Milestone 4 below).
+
+### Search upgrades, multi-select and compare (Milestone 4)
+- `SearchRepository.observeIndex` builds the index (rebuilt only when photos, values, fields or compounds change);
+  `SearchRepository.query` runs text + filters against it. `SearchViewModel` shares the index with `stateIn`, so
+  keystrokes and filter taps never rebuild it; querying runs on `Dispatchers.Default`.
+- `SearchFilters` gained `batch` (case-insensitive contains) and `favoritesOnly`; `SearchDocument` carries `batch`/`favorite`.
+  The filter bottom sheet offers per-field option chips (AND across chosen options; single-select fields allow one option),
+  batch text, best-only toggle and a Material3 date range picker; active filters show as removable chips with "Clear all".
+- Long-press on a result enters multi-select (count, select all). Compare needs 2-4 photos and navigates to
+  `compare/<ids>`; Share uses `ACTION_SEND_MULTIPLE` with a `ClipData` so read grants cover every Uri; Upload is a callback
+  left as `TODO(integration)` in `AppNav` for Milestone 5 (`upload/<ids>`).
+- Compare (`ui/compare/CompareScreen`): `core.compare.CompareLayout.forCount(n, landscape)` picks rows (2 stacked in
+  portrait / side by side in landscape, 3 = one large + two small or 3 columns, 4 = 2x2). Each pane uses the reusable
+  `ZoomableImage` (pinch, pan while zoomed, double-tap, clamped to bounds; a hoisted `ZoomState` is shared when "Sync zoom" is on).
+  Panes can be starred (Best), reordered, removed (down to two) or expanded to a full-screen pager with swipe between photos.
+- Decision: **Room FTS was not adopted; the in-memory engine stays.** A year of photos is low thousands of rows, a query
+  is a linear scan of pre-lowercased-on-demand strings (sub-10 ms at that scale), the engine supports whole-word ranking,
+  phrase terms and structured filters in one tested place (`:core`), and FTS would add a second index to keep in sync with
+  option/field edits plus a schema/migration surface. Revisit if libraries grow to tens of thousands of photos.
 
 ### Camera
 `ActiveSessionViewModel` implements a prepare → capture → complete flow:

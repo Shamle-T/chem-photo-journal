@@ -12,6 +12,8 @@ data class SearchDocument(
     val optionIds: Set<Long>,
     /** Free text: compound name/code, code, batch, option labels and codes, values, notes, filename. */
     val text: List<String>,
+    val batch: String? = null,
+    val favorite: Boolean = false,
 )
 
 data class SearchFilters(
@@ -20,8 +22,13 @@ data class SearchFilters(
     val requiredOptionIds: Set<Long> = emptySet(),
     val from: LocalDate? = null,
     val to: LocalDate? = null,
+    /** Case-insensitive "contains" match on the batch number; blank means no batch filter. */
+    val batch: String? = null,
+    val favoritesOnly: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = compoundIds.isEmpty() && requiredOptionIds.isEmpty() && from == null && to == null
+    val isEmpty: Boolean
+        get() = compoundIds.isEmpty() && requiredOptionIds.isEmpty() && from == null && to == null &&
+            batch.isNullOrBlank() && !favoritesOnly
 }
 
 object SearchQuery {
@@ -57,6 +64,9 @@ object SearchEngine {
         if (!doc.optionIds.containsAll(f.requiredOptionIds)) return false
         if (f.from != null && doc.capturedDate.isBefore(f.from)) return false
         if (f.to != null && doc.capturedDate.isAfter(f.to)) return false
+        if (f.favoritesOnly && !doc.favorite) return false
+        val wanted = f.batch?.trim().orEmpty()
+        if (wanted.isNotEmpty() && doc.batch?.contains(wanted, ignoreCase = true) != true) return false
         return true
     }
 

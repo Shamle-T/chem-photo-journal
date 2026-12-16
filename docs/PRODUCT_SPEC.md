@@ -52,6 +52,6 @@ QR codes, reaction timers, iOS, web, multi-user, AI classification, automatic bu
 | 1 | Room data model + repositories, projects/compounds, configurable fields, code generator, home dashboard, capture setup/session models, basic search | Done — plus an initial system-camera capture loop and photo detail |
 | 2 | MediaStore album, OEM camera path, CameraX fallback, photo grid/detail, bulk editing | Partly started (album + system camera + detail) |
 | 3 | Daily log UI, manual/backdated entries, history viewer + restore, Undo, recycle bin UI | Data layer ready (journal + audit tables written today) |
-| 4 | Advanced filters, FTS, 2–4 photo compare, synced zoom, Favorite/Best | Favorite flag exists |
+| 4 | Advanced filters, FTS, 2–4 photo compare, synced zoom, Favorite/Best | Implemented (CI-built, not yet run on a device) — filter sheet, multi-select, compare screen; text search stays in-memory (see ARCHITECTURE) |
 | 5 | Google Drive authorization, folders, upload queue, Upload Center, notifications | `upload_records` table exists |
 | 6 | Honor X9D validation | Not started — needs the physical phone |

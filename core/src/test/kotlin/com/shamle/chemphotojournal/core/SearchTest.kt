@@ -14,6 +14,28 @@ class SearchTest {
         SearchDocument(2, 11, LocalDate.of(2026, 10, 8), setOf(2, 5), listOf("ADA", "ADA-AW7-SC2", "Anticlockwise", "7000 RPM", "Continuous", "Recrystallized", "Transferred to fresh solvent")),
         SearchDocument(3, 11, LocalDate.of(2026, 11, 1), setOf(2), listOf("ADA", "ADA-AW", "Successful")),
     )
+    private val docs2 = listOf(
+        SearchDocument(1, 10, LocalDate.of(2026, 10, 7), setOf(1), listOf("BMO"), batch = "B1", favorite = true),
+        SearchDocument(2, 10, LocalDate.of(2026, 10, 8), setOf(1), listOf("BMO"), batch = "B12", favorite = false),
+        SearchDocument(3, 11, LocalDate.of(2026, 10, 9), setOf(2), listOf("ADA"), batch = null, favorite = true),
+    )
+    private fun ids2(q: String, f: SearchFilters) = SearchEngine.search(docs2, q, f).map { it.photoId }
+
+    @Test fun `favorites only`() = assertEquals(listOf(3L, 1L), ids2("", SearchFilters(favoritesOnly = true)))
+    @Test fun `batch filter is contains and case insensitive`() {
+        assertEquals(listOf(2L, 1L), ids2("", SearchFilters(batch = "b1")))
+        assertEquals(listOf(2L), ids2("", SearchFilters(batch = "B12")))
+    }
+    @Test fun `blank batch filter is ignored`() = assertEquals(listOf(3L, 2L, 1L), ids2("", SearchFilters(batch = "  ")))
+    @Test fun `batch favorites and compound combine`() =
+        assertEquals(listOf(1L), ids2("", SearchFilters(batch = "B1", favoritesOnly = true, compoundIds = setOf(10))))
+    @Test fun `filters isEmpty reflects new fields`() {
+        assertEquals(true, SearchFilters().isEmpty)
+        assertEquals(false, SearchFilters(favoritesOnly = true).isEmpty)
+        assertEquals(false, SearchFilters(batch = "B1").isEmpty)
+        assertEquals(true, SearchFilters(batch = " ").isEmpty)
+    }
+
     private fun ids(q: String, f: SearchFilters = SearchFilters()) = SearchEngine.search(docs, q, f).map { it.photoId }
 
     @Test fun `compound code`() = assertEquals(listOf(1L), ids("BMO"))

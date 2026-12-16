@@ -30,14 +30,12 @@ fun photoRowsToValues(rows: List<PhotoFieldValueEntity>): List<FieldValue> =
 
 fun List<FieldValue>.toSessionRows(sessionId: Long): List<SessionFieldValueEntity> = flatMap { v ->
     if (v.optionIds.isNotEmpty()) v.optionIds.map { SessionFieldValueEntity(sessionId = sessionId, fieldId = v.fieldId, optionId = it) }
-    else if (!v.raw.isNullOrBlank()) listOf(SessionFieldValueEntity(sessionId = sessionId, fieldId = v.fieldId, rawValue = v.raw.trim()))
-    else emptyList()
+    else v.raw?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(SessionFieldValueEntity(sessionId = sessionId, fieldId = v.fieldId, rawValue = it)) } ?: emptyList()
 }
 
 fun List<FieldValue>.toPhotoRows(photoId: Long): List<PhotoFieldValueEntity> = flatMap { v ->
     if (v.optionIds.isNotEmpty()) v.optionIds.map { PhotoFieldValueEntity(photoId = photoId, fieldId = v.fieldId, optionId = it) }
-    else if (!v.raw.isNullOrBlank()) listOf(PhotoFieldValueEntity(photoId = photoId, fieldId = v.fieldId, rawValue = v.raw.trim()))
-    else emptyList()
+    else v.raw?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(PhotoFieldValueEntity(photoId = photoId, fieldId = v.fieldId, rawValue = it)) } ?: emptyList()
 }
 
 /** "CW · 7000 RPM · 20 min" — compact summary used on cards and in the daily log. */

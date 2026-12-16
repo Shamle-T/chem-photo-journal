@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A conical flask inside a camera viewfinder. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- viewfinder corners -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.5" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M32,40 L32,32 L40,32 M68,32 L76,32 L76,40 M76,68 L76,76 L68,76 M40,76 L32,76 L32,68" />
+    <!-- flask body -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M48,36 L60,36 L60,39 L58,39 L58,50 L67,66 C68.5,68.8 66.6,72 63.4,72 L44.6,72 C41.4,72 39.5,68.8 41,66 L50,50 L50,39 L48,39 Z" />
+    <!-- liquid -->
+    <path android:fillColor="#FFFFC46B"
+        android:pathData="M45.2,62 L62.8,62 L65.4,66.8 C66,68 65.2,69.4 63.8,69.4 L44.2,69.4 C42.8,69.4 42,68 42.6,66.8 Z" />
+</vector>

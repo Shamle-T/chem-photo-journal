@@ -65,6 +65,37 @@ In-memory is fast enough for thousands of photos; Milestone 4 moves the text ind
 The pending Uri is kept in `SavedStateHandle`, so a process death while the camera app is open does not lose the photo.
 A CameraX implementation (Milestone 2) will plug into the same three steps.
 
+### Capture, review and editing (Milestone 2)
+- **Two camera paths, one record step.** `UserPrefs.cameraMode` picks the default (Settings › Default camera);
+  the session's capture bar has a quick Phone camera / In-app camera switch. `SYSTEM_CAMERA` is the flow above.
+  `IN_APP_CAMERAX` opens `ui/capture/InAppCamera.kt` full screen over the session: `LifecycleCameraController`
+  (CameraX 1.4.2), `CAPTURE_MODE_MAXIMIZE_QUALITY`, `ImageCapture.OutputFileOptions` with the album's
+  `ContentValues`, so the full-resolution JPEG lands directly in `Pictures/Chemistry Photo Journal/`.
+  Pinch zoom + zoom chips (`core/camera/ZoomSteps`) + linear zoom slider, tap-to-focus with a ring indicator,
+  exposure compensation (only when the camera reports support), flash off/auto/on, torch, lens flip when a
+  front and back camera exist. The shutter never blocks, so several shots can be in flight; the last
+  thumbnail and count are shown. Both paths end in `PhotoRepository.addCaptured`.
+- **Permission.** Declaring `CAMERA` makes `ACTION_IMAGE_CAPTURE` require it as well, so
+  `rememberCameraPermissionGate` asks before either path, explains why when Android asks for a rationale,
+  and links to App settings when the permission is permanently denied.
+- **Session review** `review/{sessionId}` (from Home for finished sessions, and from the active session):
+  grid with capture times, long-press multi-select and select all, bulk Edit (`BulkEditSheet` builds one
+  `MetadataPatch`: compound/batch Set/Clear, per-field Set/Clear and multi-select Add/Remove, note
+  Replace/Append), Move to another session (`PhotoRepository.moveToSession`, only `sessionId` changes),
+  Compare (2–4), Share (`ACTION_SEND_MULTIPLE`), Upload, soft Delete. Every bulk change shows Undo.
+  Sessions can be soft-deleted with their photos (they share the session's `deletedAt`, so restore brings
+  back exactly those photos).
+- **Per-photo editing** (`PhotoEditSheet`): compound, batch, all parameters, note, manual code with
+  "Use generated". `core/session/PhotoEdits.patch` turns the form into a minimal patch; Save offers Undo.
+- **Code regeneration.** `PhotoRepository.applyPatch` re-renders a photo's `generatedCode` from the project
+  template whenever its compound, batch or parameters change (single and bulk edits). A `codeOverride` is
+  kept and still wins, so the displayed code of a manually coded photo does not change.
+- **Editing session defaults later** (`EditSessionSheet`, from the active session and review screens).
+  With photos present the user chooses "Only future photos" or "Also update existing".
+  `SessionRepository.updateDefaults` regenerates the session code, runs `DefaultsPropagation` (only values
+  still equal to the old default change), re-renders each changed photo's code from its own metadata, and
+  reports how many photos kept individually edited values (`skippedPhotoCount`, ignoring the derived code).
+
 ### History and recovery
 Every create/update/delete/restore in the repositories writes an `audit_events` row in the same
 transaction, with JSON before/after snapshots for compounds, fields, options, projects and photos
@@ -85,7 +116,10 @@ metadata so the UI can offer Undo. Deletion sets `deletedAt` (recycle bin); noth
 | Capture target is a normal (not `IS_PENDING`) MediaStore row. | Several OEM camera apps cannot write into pending items. A cancelled capture deletes the empty row. Must be confirmed on the Honor X9D. |
 | Component abbreviations (ADA, ADAS, DA = dimethyl amino, BMO, BOH, ANA) are a multi-select parameter `components`, used as tap-to-build chips in the compound editor. | Keeps the dictionary editable in the same place as every other code, without hard-coding chemistry. |
 | RPM 3000/5000 seeded without codes. | Spec: only 7000 → 7 is confirmed. The generator warns instead of guessing. |
-| No storage permissions requested. | API 29+ apps can create and read their own MediaStore items. |
+| No storage permissions requested. `CAMERA` is requested at runtime (M2). | API 29+ apps can create and read their own MediaStore items. Once `CAMERA` is declared for CameraX, the camera intent needs it too. |
+| CameraX uses `LifecycleCameraController` + `PreviewView` (camera-view) rather than hand-built use cases. | Built-in pinch zoom, tap-to-focus and flash handling with less code; capture still goes through `ImageCapture.OutputFileOptions` into MediaStore. |
+| A photo's `generatedCode` always follows its own metadata; `codeOverride` is never cleared automatically. | The brief asks not to regenerate over an override; keeping `generatedCode` current means "Use generated" shows the right value. |
+| Moving photos between sessions keeps their own metadata. | Moving is about grouping; compound/parameter changes are explicit bulk edits with Undo. |
 | Cloud backup of the database is disabled (`data_extraction_rules.xml`). | Private research data; Drive upload is the explicit, user-chosen path. |
 
 ## Not yet verified

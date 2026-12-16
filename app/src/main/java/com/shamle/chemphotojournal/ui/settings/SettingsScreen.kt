@@ -49,6 +49,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.shamle.chemphotojournal.data.media.AlbumStore
+import com.shamle.chemphotojournal.data.prefs.CameraMode
+import com.shamle.chemphotojournal.data.prefs.UserPrefs
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import com.shamle.chemphotojournal.data.repo.ProjectRepository
 import com.shamle.chemphotojournal.ui.components.SectionHeader
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,8 +67,10 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val projects: ProjectRepository) : ViewModel() {
+class SettingsViewModel @Inject constructor(private val projects: ProjectRepository, private val prefs: UserPrefs) : ViewModel() {
     val project = projects.currentProject.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val cameraMode = prefs.cameraMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CameraMode.SYSTEM_CAMERA)
+    fun setCameraMode(mode: CameraMode) = viewModelScope.launch { prefs.setCameraMode(mode) }
     fun rename(name: String) = viewModelScope.launch {
         project.value?.let { if (name.isNotBlank()) projects.update(it.copy(name = name.trim())) }
     }
@@ -70,6 +81,8 @@ class SettingsViewModel @Inject constructor(private val projects: ProjectReposit
 fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTemplate: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val project by vm.project.collectAsStateWithLifecycle()
     var renaming by rememberSaveable { mutableStateOf(false) }
+    val cameraMode by vm.cameraMode.collectAsStateWithLifecycle()
+    var choosingCamera by rememberSaveable { mutableStateOf(false) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -90,7 +103,7 @@ fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTe
             }
             SectionHeader("Capture & storage", Modifier.padding(horizontal = 4.dp))
             Group {
-                SettingRow(Icons.Outlined.CameraAlt, "Camera", "System camera (your phone's own camera app). In-app CameraX mode is planned for Milestone 2.", null)
+                SettingRow(Icons.Outlined.CameraAlt, "Default camera", cameraModeLabel(cameraMode)) { choosingCamera = true }
                 HorizontalDivider(Modifier.padding(start = 56.dp))
                 SettingRow(Icons.Outlined.PhotoLibrary, "Gallery album", "Pictures/${AlbumStore.ALBUM_NAME} — one album for every project. Deleting a file in Gallery removes the image outside this app's control.", null)
             }
@@ -104,6 +117,37 @@ fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTe
         }
     }
 
+    if (choosingCamera) {
+        AlertDialog(
+            onDismissRequest = { choosingCamera = false },
+            title = { Text("Default camera") },
+            text = {
+                Column(Modifier.selectableGroup()) {
+                    for (mode in CameraMode.entries) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .selectable(selected = mode == cameraMode, role = Role.RadioButton, onClick = { vm.setCameraMode(mode); choosingCamera = false })
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            RadioButton(selected = mode == cameraMode, onClick = null)
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text(if (mode == CameraMode.SYSTEM_CAMERA) "Phone camera app" else "In-app camera", style = MaterialTheme.typography.bodyLarge)
+                                Text(cameraModeLabel(mode), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Text(
+                        "You can also switch for a moment from the capture screen.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosingCamera = false }) { Text("Done") } },
+        )
+    }
+
     if (renaming) {
         var name by rememberSaveable { mutableStateOf(project?.name.orEmpty()) }
         AlertDialog(
@@ -114,6 +158,11 @@ fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTe
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )
     }
+}
+
+private fun cameraModeLabel(mode: CameraMode): String = when (mode) {
+    CameraMode.SYSTEM_CAMERA -> "Your phone's own camera app, with its own processing. Recommended."
+    CameraMode.IN_APP_CAMERAX -> "Built-in viewfinder for rapid shots: zoom, tap to focus, flash, full resolution."
 }
 
 @Composable

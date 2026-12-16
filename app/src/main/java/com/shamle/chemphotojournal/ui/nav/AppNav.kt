@@ -44,6 +44,7 @@ import com.shamle.chemphotojournal.ui.compounds.CompoundsScreen
 import com.shamle.chemphotojournal.ui.home.HomeScreen
 import com.shamle.chemphotojournal.ui.onboarding.OnboardingScreen
 import com.shamle.chemphotojournal.ui.photo.PhotoDetailScreen
+import com.shamle.chemphotojournal.ui.review.SessionReviewScreen
 import com.shamle.chemphotojournal.ui.search.SearchScreen
 import com.shamle.chemphotojournal.ui.settings.FieldEditScreen
 import com.shamle.chemphotojournal.ui.settings.ParametersScreen
@@ -67,11 +68,13 @@ object Routes {
     const val SETUP = "setup?compoundId={compoundId}&fromSession={fromSession}"
     const val SESSION = "session/{sessionId}"
     const val PHOTO = "photo/{photoId}"
+    const val REVIEW = "review/{sessionId}"
 
     fun setup(compoundId: Long? = null, fromSession: Long? = null) =
         "setup?compoundId=${compoundId ?: -1}&fromSession=${fromSession ?: -1}"
     fun session(id: Long) = "session/$id"
     fun photo(id: Long) = "photo/$id"
+    fun review(sessionId: Long) = "review/$sessionId"
     fun field(id: Long) = "settings/field/$id"
 }
 
@@ -147,6 +150,7 @@ private fun AppNavHost(startRoute: String) {
                     onOpenCompounds = { nav.navigateTopLevel(Routes.COMPOUNDS) },
                     onCaptureCompound = { nav.navigate(Routes.setup(compoundId = it)) },
                     onSearch = { nav.navigateTopLevel(Routes.SEARCH) },
+                    onReviewSession = { nav.navigate(Routes.review(it)) },
                 )
             }
             composable(Routes.COMPOUNDS) {
@@ -191,10 +195,27 @@ private fun AppNavHost(startRoute: String) {
                         nav.navigate(Routes.setup(fromSession = fromId)) { popUpTo(Routes.SESSION) { inclusive = true } }
                     },
                     onOpenPhoto = { nav.navigate(Routes.photo(it)) },
+                    onReview = { nav.navigate(Routes.review(it)) },
+                )
+            }
+            composable(Routes.REVIEW, arguments = listOf(navArgument("sessionId") { type = NavType.LongType })) {
+                SessionReviewScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenPhoto = { nav.navigate(Routes.photo(it)) },
+                    onCompare = { ids -> /* "compare/" + ids.joinToString(",") — TODO(integration): M4 */ },
+                    onUpload = { ids -> /* "upload/" + ids.joinToString(",") — TODO(integration): M5 */ },
+                    onContinueCapture = { id ->
+                        // Return to the open session if it is underneath, otherwise open it.
+                        if (!nav.popBackStack(Routes.SESSION, inclusive = false)) nav.navigate(Routes.session(id))
+                    },
                 )
             }
             composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.LongType })) {
-                PhotoDetailScreen(onBack = { nav.popBackStack() })
+                PhotoDetailScreen(
+                    onBack = { nav.popBackStack() },
+                    onHistory = { id -> /* "history/PHOTO/$id" — TODO(integration): M3 */ },
+                    onUpload = { id -> /* "upload/$id" — TODO(integration): M5 */ },
+                )
             }
         }
     }

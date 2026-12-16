@@ -112,6 +112,7 @@ fun HomeScreen(
     onOpenCompounds: () -> Unit,
     onCaptureCompound: (Long) -> Unit,
     onSearch: () -> Unit,
+    onReviewSession: (Long) -> Unit = onOpenSession,
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -183,7 +184,7 @@ fun HomeScreen(
             }
         } else {
             items(state.recentSessions, key = { it.session.id }) { s ->
-                SessionRow(s, onClick = { onOpenSession(s.session.id) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp))
+                SessionRow(s, onClick = { if (s.session.endedAt == null) onOpenSession(s.session.id) else onReviewSession(s.session.id) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp))
             }
         }
     }

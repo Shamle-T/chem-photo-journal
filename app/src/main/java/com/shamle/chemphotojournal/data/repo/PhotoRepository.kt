@@ -5,6 +5,8 @@ import com.shamle.chemphotojournal.core.model.FieldDefinition
 import com.shamle.chemphotojournal.core.model.FieldValue
 import com.shamle.chemphotojournal.core.session.MetadataEditor
 import com.shamle.chemphotojournal.core.session.MetadataPatch
+import com.shamle.chemphotojournal.core.session.PhotoEdits
+import com.shamle.chemphotojournal.core.codegen.CodeResult
 import com.shamle.chemphotojournal.core.session.PhotoMetadata
 import com.shamle.chemphotojournal.core.session.Snapshots
 import com.shamle.chemphotojournal.data.db.AppDatabase
@@ -78,7 +80,11 @@ class PhotoRepository @Inject constructor(
         }
     }
 
-    /** Applies a partial edit to one or many photos; unrelated metadata is preserved. Returns the previous state for Undo. */
+    /**
+     * Applies a partial edit to one or many photos; unrelated metadata is preserved. When the
+     * compound, batch or a parameter changes, the photo's generated code is re-rendered from the
+     * project template (a manual code override still wins). Returns the previous state for Undo.
+     */
     suspend fun applyPatch(photoIds: Collection<Long>, patch: MetadataPatch): Map<Long, PhotoMetadata> {
         if (patch.isEmpty) return emptyMap()
         val previous = mutableMapOf<Long, PhotoMetadata>()
@@ -87,10 +93,13 @@ class PhotoRepository @Inject constructor(
             for (id in photoIds) {
                 val p = db.photos().get(id) ?: continue
                 val before = p.toMetadata(photoRowsToValues(db.photos().values(id)))
-                val after = MetadataEditor.apply(before, patch)
+                var after = MetadataEditor.apply(before, patch)
+                if (PhotoEdits.affectsCode(before, after)) {
+                    after = after.copy(generatedCode = generateProjectCode(db, fields, p.projectId, after.compoundId, after.batch, after.values).code)
+                }
                 if (after == before) continue
                 previous[id] = before
-                writeMetadata(p, after, now)
+                writePhotoMetadata(db, history, p, after, now)
             }
         }
         return previous
@@ -102,24 +111,70 @@ class PhotoRepository @Inject constructor(
         db.withTransaction {
             for ((id, meta) in previous) {
                 val p = db.photos().get(id) ?: continue
-                writeMetadata(p, meta, now)
+                writePhotoMetadata(db, history, p, meta, now)
             }
         }
     }
 
-    private suspend fun writeMetadata(p: PhotoEntity, meta: PhotoMetadata, now: Long) {
-        val updated = p.copy(
-            compoundId = meta.compoundId, batchNumber = meta.batch, note = meta.note,
-            generatedCode = meta.generatedCode, codeOverride = meta.codeOverride, updatedAt = now,
-        )
-        val beforeValues = photoRowsToValues(db.photos().values(p.id))
-        db.photos().update(updated)
-        db.photos().replaceValues(p.id, meta.values.toPhotoRows(p.id))
-        history.audit(
-            p.projectId, TargetType.PHOTO, p.id, AuditAction.UPDATE,
-            history.json.encodeToString(Snapshot.serializer(), Snapshot(p, beforeValues)),
-            history.json.encodeToString(Snapshot.serializer(), Snapshot(updated, meta.values)),
-        )
+    /** Live preview of the code a photo would get with these values (used by the photo editor). */
+    suspend fun previewCode(projectId: Long, compoundId: Long?, batch: String?, values: List<FieldValue>): CodeResult =
+        generateProjectCode(db, fields, projectId, compoundId, batch, values)
+
+    /**
+     * Moves photos into another session of the same project. Only the session link changes; each
+     * photo keeps its own metadata. Returns the previous session of every moved photo for Undo.
+     */
+    suspend fun moveToSession(photoIds: Collection<Long>, targetSessionId: Long): Map<Long, Long?> {
+        val target = db.sessions().get(targetSessionId) ?: return emptyMap()
+        val previous = mutableMapOf<Long, Long?>()
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            for (p in db.capture().photosByIds(photoIds.toList())) {
+                if (p.sessionId == targetSessionId || p.projectId != target.projectId) continue
+                previous[p.id] = p.sessionId
+                db.photos().update(p.copy(sessionId = targetSessionId, updatedAt = now))
+                history.audit(p.projectId, TargetType.PHOTO, p.id, AuditAction.UPDATE, "sessionId=${p.sessionId}", "sessionId=$targetSessionId")
+            }
+        }
+        return previous
+    }
+
+    /** Undo for [moveToSession]. */
+    suspend fun restoreSessions(previous: Map<Long, Long?>) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            for ((id, sessionId) in previous) {
+                val p = db.photos().get(id) ?: continue
+                db.photos().update(p.copy(sessionId = sessionId, updatedAt = now))
+                history.audit(p.projectId, TargetType.PHOTO, p.id, AuditAction.UPDATE, "sessionId=${p.sessionId}", "sessionId=$sessionId")
+            }
+        }
+    }
+
+    /** Soft-deletes several photos; returns the ids that were actually moved to the recycle bin. */
+    suspend fun softDeleteAll(photoIds: Collection<Long>): List<Long> {
+        val now = System.currentTimeMillis()
+        val done = mutableListOf<Long>()
+        db.withTransaction {
+            for (p in db.capture().photosByIds(photoIds.toList())) {
+                if (p.deletedAt != null) continue
+                db.photos().update(p.copy(deletedAt = now, updatedAt = now))
+                history.audit(p.projectId, TargetType.PHOTO, p.id, AuditAction.DELETE, null, null)
+                done += p.id
+            }
+        }
+        return done
+    }
+
+    suspend fun restoreAll(photoIds: Collection<Long>) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            for (p in db.capture().photosByIds(photoIds.toList())) {
+                if (p.deletedAt == null) continue
+                db.photos().update(p.copy(deletedAt = null, updatedAt = now))
+                history.audit(p.projectId, TargetType.PHOTO, p.id, AuditAction.RESTORE, null, null)
+            }
+        }
     }
 
     suspend fun setFavorite(photoId: Long, favorite: Boolean) {

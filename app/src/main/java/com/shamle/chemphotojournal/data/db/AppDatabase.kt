@@ -23,6 +23,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
     abstract fun journal(): JournalDao
     abstract fun audit(): AuditDao
+    abstract fun capture(): CaptureDao
 
     companion object {
         const val NAME = "chem_photo_journal.db"

@@ -29,6 +29,16 @@ class AlbumStore @Inject constructor(@ApplicationContext private val context: Co
 
     private val collection: Uri = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
+    /** Where the in-app camera (CameraX) inserts its full-resolution JPEGs. */
+    val collectionUri: Uri get() = collection
+
+    /** MediaStore values for a new image in the album (used by CameraX, which manages IS_PENDING itself). */
+    fun newImageValues(displayName: String): ContentValues = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        put(MediaStore.Images.Media.RELATIVE_PATH, RELATIVE_PATH)
+    }
+
     /**
      * Creates an empty album entry for the camera app to write into (EXTRA_OUTPUT).
      * Not marked IS_PENDING: several OEM camera apps cannot write to pending items.

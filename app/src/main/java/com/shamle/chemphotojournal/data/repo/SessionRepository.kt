@@ -9,6 +9,9 @@ import com.shamle.chemphotojournal.core.model.FieldValue
 import com.shamle.chemphotojournal.core.session.MetadataEditor
 import com.shamle.chemphotojournal.core.session.MetadataPatch
 import com.shamle.chemphotojournal.core.session.SessionDefaults
+import com.shamle.chemphotojournal.core.session.DefaultsChangeScope
+import com.shamle.chemphotojournal.core.session.DefaultsPropagation
+import com.shamle.chemphotojournal.core.session.skippedPhotoCount
 import com.shamle.chemphotojournal.data.db.AppDatabase
 import com.shamle.chemphotojournal.data.db.CaptureSessionEntity
 import com.shamle.chemphotojournal.data.db.CompoundEntity
@@ -143,4 +146,98 @@ class SessionRepository @Inject constructor(
             }
         }
     }
+    /**
+     * Changes a session's defaults (compound, batch, parameters, code override) and regenerates its
+     * code. With [DefaultsChangeScope.EXISTING_AND_FUTURE] the *difference* is applied to existing
+     * photos through [DefaultsPropagation]: only photos still holding the old value change, and each
+     * changed photo's generated code is re-rendered from its own metadata.
+     */
+    suspend fun updateDefaults(sessionId: Long, draft: SessionDraft, scope: DefaultsChangeScope): DefaultsUpdateResult {
+        val s = db.sessions().get(sessionId) ?: return DefaultsUpdateResult(0, 0, 0)
+        val old = defaults(sessionId) ?: return DefaultsUpdateResult(0, 0, 0)
+        val project = db.projects().get(s.projectId) ?: return DefaultsUpdateResult(0, 0, 0)
+        val fieldList = fields.listFields(s.projectId)
+        val compound = draft.compoundId?.let { db.compounds().get(it) }
+        val batch = draft.batch?.trim()?.ifBlank { null }
+        val values = draft.values.filterNot { it.isEmpty }
+        val code = generateCode(project.namingTemplate, compound, batch, fieldList, values).code
+        val override = draft.codeOverride?.trim()?.ifBlank { null }
+        val new = old.copy(compoundId = draft.compoundId, batch = batch, values = values, generatedCode = code, codeOverride = override)
+        val now = System.currentTimeMillis()
+
+        return db.withTransaction {
+            val photos = db.capture().activePhotosInSession(sessionId)
+            val metas = photos.associate { it.id to it.toMetadata(photoRowsToValues(db.photos().values(it.id))) }
+            val result = DefaultsPropagation.propagate(old, new, metas, scope)
+            var updated = 0
+            for ((id, meta) in result.updated) {
+                val p = photos.first { it.id == id }
+                val regenerated = meta.copy(
+                    generatedCode = generateProjectCode(db, fields, s.projectId, meta.compoundId, meta.batch, meta.values).code,
+                )
+                if (regenerated == metas[id]) continue
+                writePhotoMetadata(db, history, p, regenerated, now)
+                updated++
+            }
+            val updatedSession = s.copy(
+                compoundId = draft.compoundId, batchNumber = batch, generatedCode = code, codeOverride = override, updatedAt = now,
+            )
+            db.sessions().update(updatedSession)
+            db.sessions().replaceValues(sessionId, values.toSessionRows(sessionId))
+            history.audit(
+                s.projectId, TargetType.SESSION, sessionId, AuditAction.UPDATE,
+                history.json.encodeToString(SessionSnapshot.serializer(), SessionSnapshot(s, old.values)),
+                history.json.encodeToString(SessionSnapshot.serializer(), SessionSnapshot(updatedSession, values)),
+            )
+            val label = override ?: code.ifBlank { compound?.displayName ?: "Untitled" }
+            history.journal(
+                s.projectId, JournalEvent.SESSION_EDITED,
+                if (scope == DefaultsChangeScope.EXISTING_AND_FUTURE) "$label — session defaults changed, $updated photo${if (updated == 1) "" else "s"} updated"
+                else "$label — session defaults changed for future photos",
+                TargetType.SESSION, sessionId, body = summarize(fieldList, values),
+            )
+            DefaultsUpdateResult(updated, result.skippedPhotoCount(), photos.size)
+        }
+    }
+
+    /** Moves a session and its photos to the recycle bin. Photos share the session's deletedAt so restore brings back exactly them. */
+    suspend fun softDelete(sessionId: Long) {
+        val s = db.sessions().get(sessionId) ?: return
+        if (s.deletedAt != null) return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            db.sessions().update(s.copy(deletedAt = now, endedAt = s.endedAt ?: now, updatedAt = now))
+            history.audit(s.projectId, TargetType.SESSION, sessionId, AuditAction.DELETE, null, null)
+            for (p in db.capture().activePhotosInSession(sessionId)) {
+                db.photos().update(p.copy(deletedAt = now, updatedAt = now))
+                history.audit(p.projectId, TargetType.PHOTO, p.id, AuditAction.DELETE, null, "with session $sessionId")
+            }
+        }
+    }
+
+    suspend fun restore(sessionId: Long) {
+        val s = db.sessions().get(sessionId) ?: return
+        val at = s.deletedAt ?: return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            db.sessions().update(s.copy(deletedAt = null, updatedAt = now))
+            history.audit(s.projectId, TargetType.SESSION, sessionId, AuditAction.RESTORE, null, null)
+            for (p in db.capture().allPhotosInSession(sessionId)) {
+                if (p.deletedAt != at) continue
+                db.photos().update(p.copy(deletedAt = null, updatedAt = now))
+                history.audit(p.projectId, TargetType.PHOTO, p.id, AuditAction.RESTORE, null, "with session $sessionId")
+            }
+        }
+    }
+
+    @kotlinx.serialization.Serializable
+    data class SessionSnapshot(val session: CaptureSessionEntity, val values: List<FieldValue>)
 }
+
+/** What happened when session defaults were edited after photos existed. */
+data class DefaultsUpdateResult(
+    val updatedPhotos: Int,
+    /** Photos that kept at least one value because it had been edited on that photo. */
+    val skippedPhotos: Int,
+    val totalPhotos: Int,
+)

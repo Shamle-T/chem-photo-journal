@@ -6,6 +6,10 @@
          storage permissions, so none are requested. -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
+    <!-- Needed by the in-app CameraX mode. Once declared, the system-camera intent
+         (ACTION_IMAGE_CAPTURE) also requires it at runtime, so both paths ask first. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <queries>
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />

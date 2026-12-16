@@ -178,3 +178,56 @@ object DefaultsPropagation {
         return PropagationResult(updated, skipped)
     }
 }
+
+/**
+ * Photos that kept at least one of their own values during propagation. The generated code is
+ * derived data (it is recomputed from each photo's own metadata) so it is not counted by default.
+ */
+fun PropagationResult.skippedPhotoCount(ignore: kotlin.collections.Set<String> = setOf("code")): Int =
+    skippedOverrides.count { (_, reasons) -> reasons.any { it !in ignore } }
+
+/** Field ids whose value differs between two lists (order of selected options is ignored). */
+fun changedFieldIds(before: List<com.shamle.chemphotojournal.core.model.FieldValue>, after: List<com.shamle.chemphotojournal.core.model.FieldValue>): kotlin.collections.Set<Long> {
+    val ids = (before.map { it.fieldId } + after.map { it.fieldId }).toSet()
+    return ids.filterTo(mutableSetOf()) { id ->
+        val b = before.firstOrNull { it.fieldId == id }?.takeUnless { it.isEmpty }
+        val a = after.firstOrNull { it.fieldId == id }?.takeUnless { it.isEmpty }
+        when {
+            b == null && a == null -> false
+            b == null || a == null -> true
+            else -> !b.sameAs(a)
+        }
+    }
+}
+
+/** Builds the patch that turns [before] into the edited form (used by per-photo editing). */
+object PhotoEdits {
+    fun patch(
+        before: PhotoMetadata,
+        compoundId: Long?,
+        batch: String?,
+        values: List<com.shamle.chemphotojournal.core.model.FieldValue>,
+        note: String?,
+        codeOverride: String?,
+    ): MetadataPatch {
+        val cleanBatch = batch?.trim()?.ifBlank { null }
+        val cleanNote = note?.trim()?.ifBlank { null }
+        val cleanOverride = codeOverride?.trim()?.ifBlank { null }
+        val ops = changedFieldIds(before.values, values).map { id ->
+            val v = values.firstOrNull { it.fieldId == id }?.takeUnless { it.isEmpty }
+            if (v == null) FieldOp.Clear(id) else FieldOp.Set(v)
+        }
+        return MetadataPatch(
+            compoundId = if (compoundId != before.compoundId) MetadataPatch.Change(compoundId) else null,
+            batch = if (cleanBatch != before.batch?.ifBlank { null }) MetadataPatch.Change(cleanBatch) else null,
+            note = if (cleanNote != before.note?.ifBlank { null }) MetadataPatch.NoteChange.Replace(cleanNote) else null,
+            codeOverride = if (cleanOverride != before.codeOverride?.ifBlank { null }) MetadataPatch.Change(cleanOverride) else null,
+            fieldOps = ops,
+        )
+    }
+
+    /** True when the generated code may change: compound, batch or any parameter changed. */
+    fun affectsCode(before: PhotoMetadata, after: PhotoMetadata): Boolean =
+        before.compoundId != after.compoundId || before.batch.orEmpty() != after.batch.orEmpty() ||
+            changedFieldIds(before.values, after.values).isNotEmpty()
+}

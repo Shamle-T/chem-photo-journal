@@ -213,7 +213,7 @@ data class AuditEventEntity(
     val version: Int,
 )
 
-/** Created now so Milestone 5 (Drive upload) needs no schema migration of existing tables. */
+/** One user-selected photo upload to the project's Drive folder (Milestone 5). Status: core UploadStatus names. */
 @Serializable
 @Entity(
     tableName = "upload_records",
@@ -234,6 +234,12 @@ data class UploadRecordEntity(
     val queuedAt: Long,
     val startedAt: Long? = null,
     val completedAt: Long? = null,
+    // Milestone 5 additions.
+    val webViewLink: String? = null,
+    /** Drive resumable-session URI, kept so a retry resumes instead of starting over. */
+    val sessionUri: String? = null,
+    val attempts: Int = 0,
+    val mimeType: String = "image/jpeg",
 )
 
 object TargetType {

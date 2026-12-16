@@ -34,7 +34,7 @@ between screens (Capture Setup, photo edit and bulk edit all call the same `Meta
 | `notes` | extra timestamped notes on any target |
 | `journal_entries` | daily log: automatic (session started/finished, notes, compounds) and later manual entries |
 | `audit_events` | append-only: entityType/id, action, before/after JSON, per-entity version |
-| `upload_records` | reserved for Milestone 5 so Drive work needs no migration of existing tables |
+| `upload_records` | one row per user-selected upload: photo, project, Drive folder/file id, webViewLink, upload filename, status, bytes, resumable session URI, attempts, error |
 
 All timestamps are epoch milliseconds. Foreign keys with indices on every join column.
 
@@ -71,6 +71,38 @@ transaction, with JSON before/after snapshots for compounds, fields, options, pr
 (photo snapshots include their field values). `PhotoRepository.applyPatch` returns the previous
 metadata so the UI can offer Undo. Deletion sets `deletedAt` (recycle bin); nothing is hard-deleted yet.
 
+### Google Drive upload (Milestone 5)
+- **Auth**: `data/drive/DriveAccount` uses Google Identity Services `AuthorizationClient` with only
+  `drive.file`. No client id in the app (Android OAuth clients are matched by package + SHA-1; see
+  `docs/GOOGLE_DRIVE_SETUP.md`). A fresh token is requested before each batch (silent once granted);
+  a 401 clears the cached token (`GoogleAuthUtil.clearToken`) and retries once. `DEVELOPER_ERROR`
+  (10) is shown as "OAuth client not configured". Disconnect revokes via the OAuth revoke endpoint
+  and clears `DrivePrefs` (connected flag, email from `about.user`, root folder id).
+- **Drive REST** (`DriveHttp`): plain `HttpURLConnection` + kotlinx.serialization, no Google API
+  client library. Resumable upload: POST metadata → session URI → PUT 8 MiB chunks with
+  `Content-Range`; 308 + `Range` gives the next offset; after errors the session is queried with
+  `bytes */total` and resumed; 404/410 restarts the session; 408/429/5xx/IO back off exponentially.
+- **Folders** (`:core` `DriveFolderResolver` behind the `DriveApi` interface): one root
+  "Chemistry Photo Journal" (`appProperties.cpjRole=root`, id in DataStore) and one sub-folder per
+  project (`appProperties.cpjProjectId`, id in `projects.driveFolderId`). Stored ids are reused while
+  they exist, are not trashed and sit in the root; otherwise found by app property (root also by
+  name), else created. No compound/session folders.
+- **State machine** (`:core` `UploadReducer`): QUEUED → UPLOADING → COMPLETED / FAILED / CANCELLED,
+  Retry → QUEUED, Requeue after process death. Invalid transitions are no-ops, so a late progress
+  tick cannot revive a cancelled upload. `UploadRepository.apply` runs every change through it in a
+  transaction.
+- **Background**: `UploadScheduler.start()` is called only from a button tap. API 34+: user-initiated
+  data transfer job (`UploadJobService`, `setUserInitiated`, `NETWORK_TYPE_ANY`, estimated bytes,
+  `setNotification(..., DETACH)` in `onStartJob`). API 29–33: `UploadForegroundService`
+  (`dataSync`). Both are Hilt entry points that call the single `UploadEngine`, which processes
+  the queue sequentially, picks up uploads queued while it runs, and writes progress ~2×/s.
+  `POST_NOTIFICATIONS` is requested when the user starts an upload; uploads work if denied.
+- **UI**: `upload/{ids}` pre-upload screen, `uploads` Upload Center, `settings/drive`. Entry point
+  today: photo detail's cloud icon (multi-select entry points from search/compare can navigate to
+  `upload/1,2,3`). A finished batch writes a `PHOTOS_UPLOADED` daily-log entry.
+- **Offline-first**: nothing outside these classes touches the network; when not connected, uploads
+  simply cannot be started.
+
 ## Build, test and CI
 - `./gradlew :core:test` — JVM unit tests for code generation, file names, snapshots/overrides/bulk edits/propagation and search.
 - `./gradlew :app:testDebugUnitTest` — Robolectric + in-memory Room tests for seeding, inheritance, per-photo edits + undo, bulk tags, recycle bin, daily-log summary and search.
@@ -87,6 +119,8 @@ metadata so the UI can offer Undo. Deletion sets `deletedAt` (recycle bin); noth
 | RPM 3000/5000 seeded without codes. | Spec: only 7000 → 7 is confirmed. The generator warns instead of guessing. |
 | No storage permissions requested. | API 29+ apps can create and read their own MediaStore items. |
 | Cloud backup of the database is disabled (`data_extraction_rules.xml`). | Private research data; Drive upload is the explicit, user-chosen path. |
+| Drive via `HttpURLConnection` instead of the Google API Java client; `upload_records` gained `webViewLink`, `sessionUri`, `attempts`, `mimeType` (schema still v1). | Small APK, no extra transitive dependencies, and the resumable protocol is easy to control and test. Nothing was installed yet, so no migration. |
+| Home has no upload indicator yet; the Upload Center is reached from Settings → Google Drive and from the notifications. | Kept shared-screen edits minimal during parallel milestone work. |
 
 ## Not yet verified
 - Nothing has been run on an emulator or on the Honor X9D yet. The OEM camera intent, EXIF times,

@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
@@ -73,7 +74,7 @@ class PhotoDetailViewModel @Inject constructor(savedState: SavedStateHandle, pri
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun PhotoDetailScreen(onBack: () -> Unit, vm: PhotoDetailViewModel = hiltViewModel()) {
+fun PhotoDetailScreen(onBack: () -> Unit, onUpload: (Long) -> Unit = {}, vm: PhotoDetailViewModel = hiltViewModel()) {
     val d by vm.details.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var note by rememberSaveable { mutableStateOf<String?>(null) }
@@ -90,6 +91,7 @@ fun PhotoDetailScreen(onBack: () -> Unit, vm: PhotoDetailViewModel = hiltViewMod
                             Icon(if (details.photo.favorite) Icons.Filled.Star else Icons.Outlined.StarOutline, "Best photo",
                                 tint = if (details.photo.favorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        IconButton(onClick = { onUpload(details.photo.id) }) { Icon(Icons.Outlined.CloudUpload, "Upload to Project Drive") }
                         IconButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "image/jpeg"

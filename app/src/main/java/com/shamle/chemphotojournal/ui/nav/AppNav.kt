@@ -49,6 +49,9 @@ import com.shamle.chemphotojournal.ui.settings.FieldEditScreen
 import com.shamle.chemphotojournal.ui.settings.ParametersScreen
 import com.shamle.chemphotojournal.ui.settings.SettingsScreen
 import com.shamle.chemphotojournal.ui.settings.TemplateScreen
+import com.shamle.chemphotojournal.ui.upload.DriveSettingsScreen
+import com.shamle.chemphotojournal.ui.upload.UploadCenterScreen
+import com.shamle.chemphotojournal.ui.upload.UploadScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -67,12 +70,16 @@ object Routes {
     const val SETUP = "setup?compoundId={compoundId}&fromSession={fromSession}"
     const val SESSION = "session/{sessionId}"
     const val PHOTO = "photo/{photoId}"
+    const val UPLOAD = "upload/{ids}"
+    const val UPLOADS = "uploads"
+    const val DRIVE = "settings/drive"
 
     fun setup(compoundId: Long? = null, fromSession: Long? = null) =
         "setup?compoundId=${compoundId ?: -1}&fromSession=${fromSession ?: -1}"
     fun session(id: Long) = "session/$id"
     fun photo(id: Long) = "photo/$id"
     fun field(id: Long) = "settings/field/$id"
+    fun upload(ids: List<Long>) = "upload/" + ids.joinToString(",")
 }
 
 sealed interface StartState {
@@ -160,6 +167,7 @@ private fun AppNavHost(startRoute: String) {
                     contentPadding = padding,
                     onParameters = { nav.navigate(Routes.PARAMETERS) },
                     onTemplate = { nav.navigate(Routes.TEMPLATE) },
+                    onDrive = { nav.navigate(Routes.DRIVE) },
                 )
             }
             composable(Routes.PARAMETERS) {
@@ -194,7 +202,20 @@ private fun AppNavHost(startRoute: String) {
                 )
             }
             composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.LongType })) {
-                PhotoDetailScreen(onBack = { nav.popBackStack() })
+                PhotoDetailScreen(onBack = { nav.popBackStack() }, onUpload = { nav.navigate(Routes.upload(listOf(it))) })
+            }
+            composable(Routes.UPLOAD, arguments = listOf(navArgument("ids") { type = NavType.StringType })) {
+                UploadScreen(
+                    onBack = { nav.popBackStack() },
+                    onQueued = { nav.navigate(Routes.UPLOADS) { popUpTo(Routes.UPLOAD) { inclusive = true } } },
+                    onOpenSetup = { nav.navigate(Routes.DRIVE) },
+                )
+            }
+            composable(Routes.UPLOADS) {
+                UploadCenterScreen(onBack = { nav.popBackStack() }, onOpenSetup = { nav.navigate(Routes.DRIVE) })
+            }
+            composable(Routes.DRIVE) {
+                DriveSettingsScreen(onBack = { nav.popBackStack() }, onOpenUploads = { nav.navigate(Routes.UPLOADS) })
             }
         }
     }

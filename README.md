@@ -17,6 +17,17 @@ targeting Android 16 (API 36) with the Honor X9D as the primary device.
 - Photo detail: metadata, per-photo note, Best/Favorite, share, move to recycle bin.
 - Audit history and daily-log entries are recorded in the database (viewer UI comes in Milestone 3).
 
+## Google Drive upload (Milestone 5)
+- Photo detail → cloud icon → pre-upload screen: thumbnails, sizes, an editable **name on Drive**
+  per photo (the Gallery file is never renamed), destination `Chemistry Photo Journal / <Project>`.
+- Uploads run in the background (Android 14+: user-initiated data transfer job; Android 10–13:
+  foreground service), resumable in 8 MiB chunks, with a progress notification
+  ("Uploading 3 of 12 · 45%") and a completion notification.
+- **Upload Center** (Settings → Google Drive → Upload Center): live progress, cancel, failed uploads
+  with the reason and Retry / Retry all, history with *Open in Drive*.
+- Connecting needs a one-time Google Cloud setup: **[docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md)**.
+  Everything else in the app works offline and without a Google account.
+
 ## Build
 Requirements: JDK 17 and the Android SDK with platform 36.
 ```bash
@@ -31,5 +42,6 @@ Download the APK artifact from the latest green workflow run (or build locally),
 `adb install -r app-debug.apk`, or copy it to the phone and open it (allow installs from that source).
 
 ## Credentials
-None are needed yet. Google Drive (Milestone 5) will need an OAuth client; setup steps will be added
-here, and no credential files are ever committed (`.gitignore` excludes `client_secret*.json` and `.env`).
+No secrets are embedded or committed. Google Drive uses an Android OAuth client that Google matches by
+package name + signing SHA-1; follow [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md).
+`.gitignore` still excludes `client_secret*.json` and `.env`.

@@ -49,6 +49,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.shamle.chemphotojournal.data.media.AlbumStore
+import com.shamle.chemphotojournal.data.prefs.DrivePrefs
 import com.shamle.chemphotojournal.data.repo.ProjectRepository
 import com.shamle.chemphotojournal.ui.components.SectionHeader
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,8 +59,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val projects: ProjectRepository) : ViewModel() {
+class SettingsViewModel @Inject constructor(private val projects: ProjectRepository, drivePrefs: DrivePrefs) : ViewModel() {
     val project = projects.currentProject.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val drive = drivePrefs.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     fun rename(name: String) = viewModelScope.launch {
         project.value?.let { if (name.isNotBlank()) projects.update(it.copy(name = name.trim())) }
     }
@@ -67,8 +69,9 @@ class SettingsViewModel @Inject constructor(private val projects: ProjectReposit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTemplate: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTemplate: () -> Unit, onDrive: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
     val project by vm.project.collectAsStateWithLifecycle()
+    val drive by vm.drive.collectAsStateWithLifecycle()
     var renaming by rememberSaveable { mutableStateOf(false) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -96,7 +99,14 @@ fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTe
             }
             SectionHeader("Sync & privacy", Modifier.padding(horizontal = 4.dp))
             Group {
-                SettingRow(Icons.Outlined.CloudUpload, "Google Drive", "Not connected. Selective upload arrives in Milestone 5.", null)
+                SettingRow(
+                    Icons.Outlined.CloudUpload, "Google Drive",
+                    when {
+                        drive?.connected == true -> "Connected${drive?.email?.let { " as $it" } ?: ""} · uploads go to Chemistry Photo Journal / ${project?.name ?: "Project"}"
+                        else -> "Not connected · upload only the photos you choose",
+                    },
+                    onDrive,
+                )
                 HorizontalDivider(Modifier.padding(start = 56.dp))
                 SettingRow(Icons.Outlined.Lock, "Privacy", "All metadata stays on this phone. No analytics, no cloud processing.", null)
             }

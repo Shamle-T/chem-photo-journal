@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
@@ -73,7 +74,7 @@ class PhotoDetailViewModel @Inject constructor(savedState: SavedStateHandle, pri
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun PhotoDetailScreen(onBack: () -> Unit, vm: PhotoDetailViewModel = hiltViewModel()) {
+fun PhotoDetailScreen(onBack: () -> Unit, onHistory: (Long) -> Unit = {}, vm: PhotoDetailViewModel = hiltViewModel()) {
     val d by vm.details.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var note by rememberSaveable { mutableStateOf<String?>(null) }
@@ -98,6 +99,7 @@ fun PhotoDetailScreen(onBack: () -> Unit, vm: PhotoDetailViewModel = hiltViewMod
                             }
                             context.startActivity(Intent.createChooser(send, "Share photo"))
                         }) { Icon(Icons.Outlined.Share, "Share") }
+                        IconButton(onClick = { onHistory(details.photo.id) }) { Icon(Icons.Outlined.History, "Edit history") }
                         IconButton(onClick = { vm.delete(onBack) }) { Icon(Icons.Outlined.Delete, "Move to recycle bin") }
                     }
                 },

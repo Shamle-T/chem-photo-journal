@@ -12,6 +12,10 @@ object AuditAction {
     const val UPDATE = "UPDATE"
     const val DELETE = "DELETE"
     const val RESTORE = "RESTORE"
+    /** An older snapshot was written back (the history itself is never rewritten). */
+    const val RESTORE_VERSION = "RESTORE_VERSION"
+    /** Removed from the recycle bin for good; the final state is kept in beforeJson. */
+    const val PURGE = "PURGE"
 }
 
 object JournalEvent {

@@ -14,8 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Lock
@@ -67,7 +69,14 @@ class SettingsViewModel @Inject constructor(private val projects: ProjectReposit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTemplate: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    contentPadding: PaddingValues,
+    onParameters: () -> Unit,
+    onTemplate: () -> Unit,
+    onRecycleBin: () -> Unit = {},
+    onDailyLog: () -> Unit = {},
+    vm: SettingsViewModel = hiltViewModel(),
+) {
     val project by vm.project.collectAsStateWithLifecycle()
     var renaming by rememberSaveable { mutableStateOf(false) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -93,6 +102,12 @@ fun SettingsScreen(contentPadding: PaddingValues, onParameters: () -> Unit, onTe
                 SettingRow(Icons.Outlined.CameraAlt, "Camera", "System camera (your phone's own camera app). In-app CameraX mode is planned for Milestone 2.", null)
                 HorizontalDivider(Modifier.padding(start = 56.dp))
                 SettingRow(Icons.Outlined.PhotoLibrary, "Gallery album", "Pictures/${AlbumStore.ALBUM_NAME} — one album for every project. Deleting a file in Gallery removes the image outside this app's control.", null)
+            }
+            SectionHeader("Records & recovery", Modifier.padding(horizontal = 4.dp))
+            Group {
+                SettingRow(Icons.Outlined.Book, "Daily log", "Automatic timeline plus your own, back-datable entries.", onDailyLog)
+                HorizontalDivider(Modifier.padding(start = 56.dp))
+                SettingRow(Icons.Outlined.Delete, "Recycle bin", "Restore deleted photos, compounds, sessions and log entries, or delete them permanently.", onRecycleBin)
             }
             SectionHeader("Sync & privacy", Modifier.padding(horizontal = 4.dp))
             Group {

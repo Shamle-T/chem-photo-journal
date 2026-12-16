@@ -26,6 +26,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +54,7 @@ fun CompoundEditorSheet(
     onDismiss: () -> Unit,
     onSave: (CompoundForm) -> Unit,
     onDelete: (() -> Unit)? = null,
+    onHistory: (() -> Unit)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf(initial.name) }
     var code by rememberSaveable { mutableStateOf(initial.code) }
@@ -98,6 +100,7 @@ fun CompoundEditorSheet(
             OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 if (onDelete != null) OutlinedButton(onClick = onDelete) { Text("Move to recycle bin") }
+                if (onHistory != null) TextButton(onClick = onHistory) { Text("History") }
                 Spacer(Modifier.weight(1f).width(8.dp))
                 Button(
                     onClick = { onSave(CompoundForm(name, code, notes)) },

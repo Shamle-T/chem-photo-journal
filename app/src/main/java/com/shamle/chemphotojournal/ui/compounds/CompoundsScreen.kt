@@ -97,7 +97,7 @@ class CompoundsViewModel @Inject constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CompoundsScreen(contentPadding: PaddingValues, onCapture: (Long) -> Unit, vm: CompoundsViewModel = hiltViewModel()) {
+fun CompoundsScreen(contentPadding: PaddingValues, onCapture: (Long) -> Unit, onHistory: (Long) -> Unit = {}, vm: CompoundsViewModel = hiltViewModel()) {
     val items by vm.items.collectAsStateWithLifecycle()
     val components by vm.components.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<Long?>(null) } // -1 = new
@@ -139,6 +139,7 @@ fun CompoundsScreen(contentPadding: PaddingValues, onCapture: (Long) -> Unit, vm
             components = components,
             onDismiss = { editing = null },
             onSave = { vm.save(existing?.id, it); editing = null },
+            onHistory = existing?.let { { editing = null; onHistory(it.id) } },
             onDelete = existing?.let {
                 {
                     editing = null

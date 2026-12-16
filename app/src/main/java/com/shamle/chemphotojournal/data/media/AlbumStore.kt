@@ -1,9 +1,12 @@
 package com.shamle.chemphotojournal.data.media
 
 import android.content.ContentValues
+import android.app.RecoverableSecurityException
 import android.content.Context
+import android.content.IntentSender
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
@@ -67,4 +70,52 @@ class AlbumStore @Inject constructor(@ApplicationContext private val context: Co
         }.getOrNull()
         ImageInfo(opts.outWidth.takeIf { it > 0 }, opts.outHeight.takeIf { it > 0 }, exifTime, size)
     }
+
+    /** True while the image is still visible in MediaStore (false after it was deleted from Gallery). */
+    suspend fun exists(uri: Uri): Boolean = withContext(Dispatchers.IO) { queryExists(uri) }
+
+    /** Result of [deleteFiles]. */
+    sealed interface DeleteOutcome {
+        /** Every file is gone (or was already gone). */
+        data object Done : DeleteOutcome
+        /** The system must ask the user; launch [sender], then re-check with [exists] and call [deleteFiles] again if needed. */
+        data class NeedsConsent(val sender: IntentSender) : DeleteOutcome
+        data class Failed(val reason: String) : DeleteOutcome
+    }
+
+    /**
+     * Deletes the image files. Files this install created are deleted directly. For files it does not
+     * own (for example after a reinstall) Android 11+ gets one batched MediaStore.createDeleteRequest;
+     * Android 10 gets the RecoverableSecurityException prompt for the first such file.
+     */
+    suspend fun deleteFiles(uris: List<Uri>): DeleteOutcome = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val remaining = mutableListOf<Uri>()
+        var recoverable: IntentSender? = null
+        for (uri in uris) {
+            try {
+                val rows = resolver.delete(uri, null, null)
+                if (rows == 0 && queryExists(uri)) remaining += uri
+            } catch (e: RecoverableSecurityException) {
+                remaining += uri
+                if (recoverable == null) recoverable = e.userAction.actionIntent.intentSender
+            } catch (e: SecurityException) {
+                remaining += uri
+            }
+        }
+        when {
+            remaining.isEmpty() -> DeleteOutcome.Done
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> try {
+                DeleteOutcome.NeedsConsent(MediaStore.createDeleteRequest(resolver, remaining).intentSender)
+            } catch (e: Exception) {
+                DeleteOutcome.Failed("Android would not allow deleting these files.")
+            }
+            recoverable != null -> DeleteOutcome.NeedsConsent(recoverable)
+            else -> DeleteOutcome.Failed("Android would not allow deleting these files.")
+        }
+    }
+
+    private fun queryExists(uri: Uri): Boolean = runCatching {
+        context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } ?: false
+    }.getOrDefault(false)
 }

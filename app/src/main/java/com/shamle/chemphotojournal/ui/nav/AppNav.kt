@@ -37,13 +37,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.shamle.chemphotojournal.data.db.TargetType
 import com.shamle.chemphotojournal.data.repo.ProjectRepository
 import com.shamle.chemphotojournal.ui.capture.ActiveSessionScreen
 import com.shamle.chemphotojournal.ui.capture.CaptureSetupScreen
 import com.shamle.chemphotojournal.ui.compounds.CompoundsScreen
+import com.shamle.chemphotojournal.ui.history.HistoryScreen
 import com.shamle.chemphotojournal.ui.home.HomeScreen
+import com.shamle.chemphotojournal.ui.journal.JournalScreen
 import com.shamle.chemphotojournal.ui.onboarding.OnboardingScreen
 import com.shamle.chemphotojournal.ui.photo.PhotoDetailScreen
+import com.shamle.chemphotojournal.ui.recycle.RecycleScreen
 import com.shamle.chemphotojournal.ui.search.SearchScreen
 import com.shamle.chemphotojournal.ui.settings.FieldEditScreen
 import com.shamle.chemphotojournal.ui.settings.ParametersScreen
@@ -67,12 +71,17 @@ object Routes {
     const val SETUP = "setup?compoundId={compoundId}&fromSession={fromSession}"
     const val SESSION = "session/{sessionId}"
     const val PHOTO = "photo/{photoId}"
+    const val JOURNAL = "journal"
+    const val HISTORY = "history/{entityType}/{entityId}"
+    const val RECYCLE = "recycle"
 
     fun setup(compoundId: Long? = null, fromSession: Long? = null) =
         "setup?compoundId=${compoundId ?: -1}&fromSession=${fromSession ?: -1}"
     fun session(id: Long) = "session/$id"
     fun photo(id: Long) = "photo/$id"
     fun field(id: Long) = "settings/field/$id"
+    /** entityType is one of PROJECT, COMPOUND, SESSION, PHOTO, JOURNAL. */
+    fun history(entityType: String, entityId: Long) = "history/$entityType/$entityId"
 }
 
 sealed interface StartState {
@@ -147,10 +156,15 @@ private fun AppNavHost(startRoute: String) {
                     onOpenCompounds = { nav.navigateTopLevel(Routes.COMPOUNDS) },
                     onCaptureCompound = { nav.navigate(Routes.setup(compoundId = it)) },
                     onSearch = { nav.navigateTopLevel(Routes.SEARCH) },
+                    onOpenJournal = { nav.navigate(Routes.JOURNAL) },
                 )
             }
             composable(Routes.COMPOUNDS) {
-                CompoundsScreen(contentPadding = padding, onCapture = { nav.navigate(Routes.setup(compoundId = it)) })
+                CompoundsScreen(
+                    contentPadding = padding,
+                    onCapture = { nav.navigate(Routes.setup(compoundId = it)) },
+                    onHistory = { nav.navigate(Routes.history(TargetType.COMPOUND, it)) },
+                )
             }
             composable(Routes.SEARCH) {
                 SearchScreen(contentPadding = padding, onOpenPhoto = { nav.navigate(Routes.photo(it)) })
@@ -160,6 +174,8 @@ private fun AppNavHost(startRoute: String) {
                     contentPadding = padding,
                     onParameters = { nav.navigate(Routes.PARAMETERS) },
                     onTemplate = { nav.navigate(Routes.TEMPLATE) },
+                    onRecycleBin = { nav.navigate(Routes.RECYCLE) },
+                    onDailyLog = { nav.navigate(Routes.JOURNAL) },
                 )
             }
             composable(Routes.PARAMETERS) {
@@ -194,8 +210,25 @@ private fun AppNavHost(startRoute: String) {
                 )
             }
             composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.LongType })) {
-                PhotoDetailScreen(onBack = { nav.popBackStack() })
+                PhotoDetailScreen(
+                    onBack = { nav.popBackStack() },
+                    onHistory = { nav.navigate(Routes.history(TargetType.PHOTO, it)) },
+                )
             }
+            composable(Routes.JOURNAL) {
+                JournalScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenHistory = { type, id -> nav.navigate(Routes.history(type, id)) },
+                )
+            }
+            composable(
+                Routes.HISTORY,
+                arguments = listOf(
+                    navArgument("entityType") { type = NavType.StringType },
+                    navArgument("entityId") { type = NavType.LongType },
+                ),
+            ) { HistoryScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.RECYCLE) { RecycleScreen(onBack = { nav.popBackStack() }) }
         }
     }
 }

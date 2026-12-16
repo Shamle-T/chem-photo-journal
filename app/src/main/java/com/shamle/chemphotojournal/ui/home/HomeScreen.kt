@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Science
@@ -47,9 +48,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.shamle.chemphotojournal.data.db.CompoundWithStats
+import com.shamle.chemphotojournal.data.db.JournalEntryEntity
 import com.shamle.chemphotojournal.data.db.ProjectEntity
 import com.shamle.chemphotojournal.data.db.SessionSummary
 import com.shamle.chemphotojournal.data.repo.CompoundRepository
+import com.shamle.chemphotojournal.data.repo.JournalRepository
 import com.shamle.chemphotojournal.data.repo.PhotoRepository
 import com.shamle.chemphotojournal.data.repo.ProjectRepository
 import com.shamle.chemphotojournal.data.repo.SessionRepository
@@ -65,6 +68,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class HomeState(
@@ -74,6 +78,7 @@ data class HomeState(
     val compounds: List<CompoundWithStats> = emptyList(),
     val photosToday: Int = 0,
     val sessionsToday: Int = 0,
+    val journalToday: List<JournalEntryEntity> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,6 +88,7 @@ class HomeViewModel @Inject constructor(
     sessions: SessionRepository,
     compounds: CompoundRepository,
     photos: PhotoRepository,
+    journal: JournalRepository,
 ) : ViewModel() {
     val state = projects.currentProjectId.filterNotNull().flatMapLatest { pid ->
         val today = Formats.startOfToday()
@@ -91,7 +97,8 @@ class HomeViewModel @Inject constructor(
             sessions.observeSummaries(pid, 12),
             compounds.observeWithStats(pid),
             photos.observeSince(pid, today),
-        ) { project, summaries, compoundList, todayPhotos ->
+            journal.observeDay(pid, LocalDate.now()),
+        ) { project, summaries, compoundList, todayPhotos, todayLog ->
             HomeState(
                 project = project,
                 openSession = summaries.firstOrNull { it.session.endedAt == null },
@@ -99,6 +106,7 @@ class HomeViewModel @Inject constructor(
                 compounds = compoundList.take(10),
                 photosToday = todayPhotos.size,
                 sessionsToday = summaries.count { it.session.startedAt >= today },
+                journalToday = todayLog.takeLast(3).reversed(),
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
@@ -112,6 +120,7 @@ fun HomeScreen(
     onOpenCompounds: () -> Unit,
     onCaptureCompound: (Long) -> Unit,
     onSearch: () -> Unit,
+    onOpenJournal: () -> Unit = {},
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -176,6 +185,13 @@ fun HomeScreen(
             }
         }
 
+        item {
+            SectionHeader("Daily log", Modifier.padding(horizontal = 20.dp)) {
+                TextButton(onClick = onOpenJournal) { Text("Open log") }
+            }
+        }
+        item { DailyLogCard(state.journalToday, onOpenJournal, Modifier.padding(horizontal = 20.dp)) }
+
         item { SectionHeader("Recent sessions", Modifier.padding(horizontal = 20.dp)) }
         if (state.recentSessions.isEmpty()) {
             item {
@@ -184,6 +200,32 @@ fun HomeScreen(
         } else {
             items(state.recentSessions, key = { it.session.id }) { s ->
                 SessionRow(s, onClick = { onOpenSession(s.session.id) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyLogCard(entries: List<JournalEntryEntity>, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        onClick = onOpen, modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (entries.isEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Book, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Nothing logged today yet. Sessions appear here automatically; tap to add your own notes.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else entries.forEach { e ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(Formats.time(e.occurredAt), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(48.dp))
+                    Text(e.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

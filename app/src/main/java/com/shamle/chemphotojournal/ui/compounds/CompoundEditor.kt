@@ -15,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,7 +74,7 @@ fun CompoundEditorSheet(
                         IconButton(onClick = {
                             val last = parts.lastOrNull()
                             code = if (last != null && code.endsWith(last)) { parts = parts.dropLast(1); code.dropLast(last.length) } else code.dropLast(1)
-                        }) { Icon(Icons.Outlined.Backspace, "Remove last part") }
+                        }) { Icon(Icons.AutoMirrored.Outlined.Backspace, "Remove last part") }
                     }
                 } else null,
                 modifier = Modifier.fillMaxWidth(),

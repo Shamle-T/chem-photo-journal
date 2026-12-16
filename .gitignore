@@ -9,6 +9,7 @@
 .cxx
 build/
 *.keystore
+!app/debug.keystore
 *.jks
 .env
 google-services.json

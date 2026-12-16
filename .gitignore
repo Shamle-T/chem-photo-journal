@@ -1,0 +1,16 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures
+.externalNativeBuild
+.cxx
+build/
+*.keystore
+!app/debug.keystore
+*.jks
+.env
+google-services.json
+client_secret*.json
